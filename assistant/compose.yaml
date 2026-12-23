@@ -1,0 +1,10 @@
+services:
+  assistant:
+    build: .
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TZ: ${TZ:-Asia/Makassar}
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
