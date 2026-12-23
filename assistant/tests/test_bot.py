@@ -110,6 +110,7 @@ class World:
     async def settle(self):
         while self.assistant.tasks:
             await asyncio.gather(*self.assistant.tasks)
+            await asyncio.sleep(0)  # иначе завершённые задачи не успеют убраться из набора
 
     @property
     def replies(self):
@@ -328,6 +329,35 @@ def test_edit_and_delete_update_history(run):
             "business_connection_id": "c1", "chat": {"id": CLIENT, "type": "private"},
             "message_ids": [50]})
         assert w.store.history(CLIENT, 5) == []
+    run(scenario)
+
+
+def test_edit_while_preparing_answers_new_text(run):
+    async def scenario(w):
+        async def edit():
+            w.brain.during = None
+            await w.push(edited_business_message={
+                "message_id": 50, "date": 1, "edit_date": 2, "text": "Не приезжайте",
+                "business_connection_id": "c1", "from": user(CLIENT),
+                "chat": {"id": CLIENT, "type": "private"}})
+        w.brain.during = edit
+        await w.message("Приезжайте", mid=50)
+        await w.settle()
+        assert len(w.replies) == 1
+        assert w.brain.calls[-1][0] == [("them", "Не приезжайте")]
+    run(scenario)
+
+
+def test_delete_while_preparing_cancels_reply(run):
+    async def scenario(w):
+        async def delete():
+            await w.push(deleted_business_messages={
+                "business_connection_id": "c1", "chat": {"id": CLIENT, "type": "private"},
+                "message_ids": [50]})
+        w.brain.during = delete
+        await w.message("Ой", mid=50)
+        await w.settle()
+        assert w.replies == [] and w.store.pending() == []
     run(scenario)
 
 

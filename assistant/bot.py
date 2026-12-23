@@ -110,12 +110,25 @@ class Assistant:
             self.store.edit_message(
                 message.chat.id, message.message_id, message.text or message.caption
             )
+            self.restart_answer(message.chat.id)
 
     async def on_delete(self, update, _context):
         deleted = update.deleted_business_messages
         if not await self.connection_ok(deleted.business_connection_id):
             return
         self.store.delete_messages(deleted.chat.id, deleted.message_ids)
+        self.restart_answer(deleted.chat.id)
+
+    def restart_answer(self, chat_id):
+        """Переписка изменилась, пока готовился ответ: отвечаем на новый вариант."""
+        if chat_id not in self.store.pending():
+            return
+        self.version[chat_id] = self.version.get(chat_id, 0) + 1
+        last = self.store.history(chat_id, 1)
+        if last and last[0]["author"] == "them":
+            self.schedule(chat_id)
+        else:
+            self.store.set_pending(chat_id, False)
 
     async def message_text(self, message, transcribe):
         if message.text:
